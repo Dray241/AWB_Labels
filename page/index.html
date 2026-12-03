@@ -71,7 +71,7 @@
   .sub { color: var(--muted); margin: 0 0 20px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   label.f { display: block; font-weight: 600; margin-bottom: 6px; }
-  input[type=text] {
+  input[type=text], select {
     width: 100%; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
     background: var(--field); color: var(--ink); border: 1px solid var(--line);
     border-radius: 8px; padding: 10px;
@@ -95,6 +95,7 @@
   .lbl { background: var(--label); border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
   .lbl svg { display: block; width: 100%; height: auto; }
   .empty { color: var(--muted); }
+  .opt { font-weight: 400; color: var(--muted); }
   .update { background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; }
   .update[hidden] { display: none; }
   .update .msg { flex: 1 1 260px; }
@@ -132,6 +133,19 @@
       <div>
         <label class="f" for="tag">Bottom-left text</label>
         <input type="text" id="tag" value="MAILBOXES">
+      </div>
+      <div>
+        <label class="f" for="day">Day of the week <span class="opt">(optional)</span></label>
+        <select id="day">
+          <option value="">None</option>
+          <option>Monday</option>
+          <option>Tuesday</option>
+          <option>Wednesday</option>
+          <option>Thursday</option>
+          <option>Friday</option>
+          <option>Saturday</option>
+          <option>Sunday</option>
+        </select>
       </div>
     </div>
     <div id="warn" class="warn"></div>
@@ -211,7 +225,7 @@ function frameSegments() {
   ];
 }
 
-function previewSVG(awb, tag) {
+function previewSVG(awb, tag, day) {
   const bits = encode(awb), mw = BAR_W / bits.length, k = 100;
   let s = `<svg viewBox="0 0 ${W*k} ${H*k}" xmlns="http://www.w3.org/2000/svg">`;
   frameSegments().forEach(([x1,y1,x2,y2]) =>
@@ -224,10 +238,11 @@ function previewSVG(awb, tag) {
   }
   s += `<text x="${W/2*k}" y="${NUM_Y*k}" font-family="Helvetica,Arial" font-size="15.3" text-anchor="middle" fill="#000">${awb}</text>`;
   s += `<text x="${0.16*k}" y="${TAG_Y*k}" font-family="Helvetica,Arial" font-weight="bold" font-style="italic" font-size="13.9" fill="#000">${tag.replace(/</g,"&lt;")}</text>`;
+  if (day) s += `<text x="${(W-0.16)*k}" y="${TAG_Y*k}" font-family="Helvetica,Arial" font-weight="bold" font-style="italic" font-size="13.9" text-anchor="end" fill="#000">${day.toUpperCase()}</text>`;
   return s + `</svg>`;
 }
 
-function buildPDF(list, tag) {
+function buildPDF(list, tag, day) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: "in", format: "letter" });
   const cols = 3, rows = 5, gapX = 0.15, gapY = 0.25;
@@ -253,6 +268,7 @@ function buildPDF(list, tag) {
     doc.text(awb, ox + W/2, oy + NUM_Y, { align: "center" });
     doc.setFont("helvetica", "bolditalic"); doc.setFontSize(10);
     doc.text(tag, ox + 0.16, oy + TAG_Y);
+    if (day) doc.text(day.toUpperCase(), ox + W - 0.16, oy + TAG_Y, { align: "right" });
   });
   return doc;
 }
@@ -275,15 +291,16 @@ function refresh() {
   $("dl").disabled = !current.length;
   $("status").textContent = current.length ? "15 labels, 1 page" : "";
   $("previews").innerHTML = current.length
-    ? `<div class="lbl">${previewSVG(current[0], tag)}</div>`
+    ? `<div class="lbl">${previewSVG(current[0], tag, $("day").value)}</div>`
     : `<p class="empty">The label shows up here once you type a number.</p>`;
 }
 
 $("awbs").addEventListener("input", refresh);
 $("tag").addEventListener("input", refresh);
+$("day").addEventListener("change", refresh);
 $("clear").addEventListener("click", () => { $("awbs").value = ""; refresh(); $("awbs").focus(); });
 $("dl").addEventListener("click", () => {
-  const doc = buildPDF(current, $("tag").value.trim());
+  const doc = buildPDF(current, $("tag").value.trim(), $("day").value);
   const d = new Date();
   const name = `AWB-${current[0]}-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.pdf`;
   const url = URL.createObjectURL(doc.output("blob"));
