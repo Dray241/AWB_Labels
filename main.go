@@ -61,23 +61,40 @@ func main() {
 	}
 	port, noOpen := preferredPort, false
 	explicitPort := false
+	original := ""
 	args := os.Args[1:]
+	var passArgs []string // flags worth keeping if we relaunch from the installed copy
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--remove-original":
+			if i+1 < len(args) {
+				original = args[i+1]
+				i++
+			}
+			continue
+		case "--installed":
+			justInstalled.Store(true)
+			continue
 		case "--port":
 			if i+1 < len(args) {
 				if p, err := strconv.Atoi(args[i+1]); err == nil {
 					port, explicitPort = p, true
+					passArgs = append(passArgs, "--port", args[i+1])
 				}
 				i++
 			}
 		case "--no-open":
 			noOpen = true
+			passArgs = append(passArgs, "--no-open")
 		}
 	}
 
 	exe, _ := os.Executable()
+	if installIfNeeded(exe, passArgs) {
+		return
+	}
 	go cleanupOld(exe)
+	go removeOriginal(original, exe)
 
 	ln, err := listen(port, explicitPort)
 	if err != nil {
@@ -225,14 +242,15 @@ func latestRelease(force bool) (*release, error) {
 
 func handleCheck(w http.ResponseWriter, r *http.Request) {
 	touch()
+	welcome := justInstalled.Swap(false)
 	rel, err := latestRelease(false)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"current": version, "update": false, "error": err.Error()})
+		writeJSON(w, 200, map[string]any{"current": version, "update": false, "welcome": welcome, "error": err.Error()})
 		return
 	}
 	newer := compareVersions(rel.Version, version) > 0 && rel.assetURL != ""
 	writeJSON(w, 200, map[string]any{
-		"current": version, "latest": rel.Version, "update": newer,
+		"current": version, "latest": rel.Version, "update": newer, "welcome": welcome,
 		"name": rel.Name, "notes": rel.Notes, "url": rel.URL,
 	})
 }
@@ -371,4 +389,3 @@ func download(url, dest string) error {
 	}
 	return nil
 }
-

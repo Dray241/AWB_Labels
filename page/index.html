@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AWB Label Maker</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <script src="vendor/JsBarcode.all.min.js"></script>
 <script src="vendor/jspdf.umd.min.js"></script>
 <style>
@@ -114,6 +115,14 @@
   </div>
 </header>
 <main>
+  <section id="welcome" class="update welcome" hidden>
+    <div class="msg">
+      <strong>You're all set</strong>
+      <span class="note">Next time, open <b>AWB Label Maker</b> from the red icon on your Desktop or from the Start menu.</span>
+    </div>
+    <button id="welcomeOk" type="button" class="ghost">Got it</button>
+  </section>
+
   <section id="update" class="update" hidden>
     <div class="msg">
       <strong id="upTitle">A new version is available</strong>
@@ -322,6 +331,7 @@ async function checkForUpdate() {
   let info;
   try { info = await getJSON("/api/check"); } catch (e) { return; }
   if (info.current) $("ver").textContent = "Version " + info.current;
+  if (info.welcome) $("welcome").hidden = false;
   if (!info.update) return;
   $("upTitle").textContent = `Version ${info.latest} is available`;
   $("upNote").textContent = `You have version ${info.current}.` + (info.notes ? "\n" + info.notes.trim().split("\n").slice(0, 4).join("\n") : "");
@@ -357,6 +367,7 @@ async function checkForUpdate() {
 }
 if (location.protocol.startsWith("http")) {
   checkForUpdate();
+  $("welcomeOk").onclick = () => { $("welcome").hidden = true; };
   // Lets the app know this tab is still open.
   setInterval(() => { fetch("/api/version", { cache: "no-store" }).catch(() => {}); }, 60000);
 }
