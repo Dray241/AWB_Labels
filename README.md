@@ -18,6 +18,8 @@ Keep the .exe somewhere you can save files, like Desktop or Documents. When a ne
 4. Add a title and a short note on what changed (the first few lines show in the app's update bar), then **Publish release**.
 5. GitHub builds the .exe and attaches it to the release in about a minute (see the **Actions** tab).
 
+Pushing a tag like `v1.2.0` does the same thing: GitHub creates the release from the tag's message and attaches the .exe.
+
 Everyone's app shows the update the next time they open it.
 
 ## What's in here

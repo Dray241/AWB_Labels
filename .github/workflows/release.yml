@@ -1,28 +1,42 @@
-# Builds AWB Label Maker.exe and attaches it to every release you publish.
-# The version number baked into the app comes from the release tag
+# Builds AWB-Label-Maker.exe and puts it on a GitHub release.
+#
+# Two ways to start it:
+#   - Publish a release on GitHub with a new tag like v1.2.0, or
+#   - Push a tag like v1.2.0 (the release is created for you).
+#
+# The version number baked into the app comes from the tag
 # (v1.2.0 -> 1.2.0), and that is what the in-app update check compares.
 name: Build release
 
 on:
   release:
     types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
 
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
 
       - name: Build the Windows app
-        env:
-          TAG: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${TAG#v}"
           VERSION="${VERSION#V}"
@@ -31,8 +45,13 @@ jobs:
             -o "AWB-Label-Maker.exe" .
           zip -q "AWB-Label-Maker.zip" "AWB-Label-Maker.exe"
 
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" AWB-Label-Maker.exe AWB-Label-Maker.zip --clobber
+      - name: Create the release if it doesn't exist yet
+        run: |
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "AWB Label Maker ${TAG}" --notes-from-tag --verify-tag
+          fi
+
+      - name: Attach the app to the release
+        run: gh release upload "$TAG" AWB-Label-Maker.exe AWB-Label-Maker.zip -R "$GITHUB_REPOSITORY" --clobber
