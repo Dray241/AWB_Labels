@@ -3,15 +3,19 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"unicode/utf16"
 )
 
 // makeShortcut builds a Windows .lnk file (MS-SHLLINK format) that points at
-// target. Written by hand so the app needs no extra libraries.
-func makeShortcut(target, description string) []byte {
+// target. Written by hand so the app needs no extra libraries. idList is the
+// target's shell item list from Windows itself (see itemIDList); Explorer
+// won't show a shortcut without one.
+func makeShortcut(target, description string, idList []byte) []byte {
 	const (
+		hasTargetIDList = 0x00000001
 		hasLinkInfo     = 0x00000002
 		hasName         = 0x00000004
 		hasWorkingDir   = 0x00000010
@@ -25,7 +29,11 @@ func makeShortcut(target, description string) []byte {
 	// ShellLinkHeader (76 bytes)
 	w(uint32(0x4C))
 	b.Write([]byte{0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46})
-	w(uint32(hasLinkInfo | hasName | hasWorkingDir | hasIconLocation | isUnicode))
+	flags := uint32(hasLinkInfo | hasName | hasWorkingDir | hasIconLocation | isUnicode)
+	if len(idList) > 0 {
+		flags |= hasTargetIDList
+	}
+	w(flags)
 	w(uint32(0x20))           // FILE_ATTRIBUTE_ARCHIVE
 	b.Write(make([]byte, 24)) // creation, access, write times
 	w(uint32(0))              // file size
@@ -33,6 +41,11 @@ func makeShortcut(target, description string) []byte {
 	w(uint32(1))              // SW_SHOWNORMAL
 	w(uint16(0))              // hotkey
 	b.Write(make([]byte, 10)) // reserved
+
+	if len(idList) > 0 {
+		w(uint16(len(idList)))
+		b.Write(idList)
+	}
 
 	// LinkInfo with both ANSI and Unicode local paths
 	ansi := append(toANSI(target), 0)
@@ -115,5 +128,18 @@ func writeShortcut(path, target, description string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, makeShortcut(target, description), 0o644)
+	return os.WriteFile(path, makeShortcut(target, description, itemIDList(target)), 0o644)
+}
+
+// needsShortcut reports whether path is missing, or is one of our own
+// shortcuts made by v1.3.0, which lacked the item list Explorer needs.
+func needsShortcut(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	if len(b) < 76 || b[20]&0x01 != 0 {
+		return false
+	}
+	return bytes.Contains(b, utf16Bytes(shortcutDesc))
 }

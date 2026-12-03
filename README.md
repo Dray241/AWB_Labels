@@ -5,7 +5,7 @@ Create sheets of AWB's for our daily shipment.
 
 1. Open **AWB-Label-Maker.exe** (you'll get it from whoever runs this repo).
 2. If Windows shows "Windows protected your PC", click **More info → Run anyway**.
-3. The first time, it sets itself up and puts a red **AWB Label Maker** icon on your Desktop and in the Start menu. The file you opened is cleaned up automatically. From then on, use that icon.
+3. The first time, it sets itself up and puts a red **AWB Label Maker** icon on your Desktop and in the Start menu. From then on, use that icon.
 4. Type the AWB number, pick a day if you want one, and click **Download PDF**. You get one page with 15 labels.
 5. Print at **100% / actual size** on the colored label stock.
 

@@ -61,16 +61,12 @@ func main() {
 	}
 	port, noOpen := preferredPort, false
 	explicitPort := false
-	original := ""
 	args := os.Args[1:]
 	var passArgs []string // flags worth keeping if we relaunch from the installed copy
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
-		case "--remove-original":
-			if i+1 < len(args) {
-				original = args[i+1]
-				i++
-			}
+		case "--remove-original": // used by v1.3.0; now ignored
+			i++
 			continue
 		case "--installed":
 			justInstalled.Store(true)
@@ -94,7 +90,7 @@ func main() {
 		return
 	}
 	go cleanupOld(exe)
-	go removeOriginal(original, exe)
+	go ensureInstalledShortcuts(exe)
 
 	ln, err := listen(port, explicitPort)
 	if err != nil {

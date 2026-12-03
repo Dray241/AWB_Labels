@@ -31,3 +31,5 @@ func installPaths() (string, []string, bool) {
 	return filepath.Join(root, "Programs", appName, appExeName),
 		[]string{filepath.Join(root, "Desktop", appName+".lnk"), filepath.Join(root, "StartMenu", appName+".lnk")}, true
 }
+
+func itemIDList(string) []byte { return nil }

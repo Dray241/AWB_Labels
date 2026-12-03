@@ -1,18 +1,18 @@
 package main
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
 )
 
 // First-run setup: copy the app to a fixed spot on this computer and add
 // "AWB Label Maker" shortcuts to the Desktop and Start menu, so nobody has to
-// hunt for the file they downloaded.
+// hunt for the file they downloaded. The downloaded file is left where it is,
+// so any pin or shortcut that points at it keeps working (it just hands off to
+// the installed copy).
 
 const (
 	appName      = "AWB Label Maker"
@@ -32,12 +32,28 @@ func installIfNeeded(exe string, args []string) bool {
 	if err := copyInto(exe, dest); err != nil {
 		return false // keep running from where we are
 	}
-	for _, l := range links {
-		writeShortcut(l, dest, shortcutDesc)
-	}
+	ensureShortcuts(dest, links)
 	next := append([]string{}, args...)
-	next = append(next, "--remove-original", exe, "--installed")
+	next = append(next, "--installed")
 	return startDetached(dest, next...) == nil
+}
+
+// ensureShortcuts adds the Desktop and Start menu shortcuts if they're
+// missing (or are the broken ones from v1.3.0).
+func ensureShortcuts(target string, links []string) {
+	for _, l := range links {
+		if needsShortcut(l) {
+			writeShortcut(l, target, shortcutDesc)
+		}
+	}
+}
+
+// ensureInstalledShortcuts runs on every start of the installed copy.
+func ensureInstalledShortcuts(exe string) {
+	dest, links, ok := installPaths()
+	if ok && samePath(exe, dest) {
+		ensureShortcuts(dest, links)
+	}
 }
 
 func copyInto(src, dest string) error {
@@ -71,26 +87,6 @@ func copyInto(src, dest string) error {
 	return nil
 }
 
-// removeOriginal deletes the downloaded copy once it's been installed, but
-// only if it's identical to this one and sits in the user's own folders
-// (never a shared drive).
-func removeOriginal(orig, self string) {
-	if orig == "" || samePath(orig, self) || !inPersonalFolder(orig) {
-		return
-	}
-	for i := 0; i < 30; i++ {
-		time.Sleep(500 * time.Millisecond)
-		if !sameContents(orig, self) {
-			return
-		}
-		if os.Remove(orig) == nil {
-			break
-		}
-	}
-	os.Remove(orig + ".old")
-	os.Remove(orig + ".new")
-}
-
 func samePath(a, b string) bool {
 	ca, cb := filepath.Clean(a), filepath.Clean(b)
 	if strings.EqualFold(ca, cb) {
@@ -99,27 +95,4 @@ func samePath(a, b string) bool {
 	sa, err1 := os.Stat(ca)
 	sb, err2 := os.Stat(cb)
 	return err1 == nil && err2 == nil && os.SameFile(sa, sb)
-}
-
-func sameContents(a, b string) bool {
-	x, err := os.ReadFile(a)
-	if err != nil {
-		return false
-	}
-	y, err := os.ReadFile(b)
-	return err == nil && bytes.Equal(x, y)
-}
-
-func inPersonalFolder(p string) bool {
-	p = strings.ToLower(filepath.Clean(p))
-	for _, root := range []string{os.Getenv("USERPROFILE"), os.Getenv("HOME"), os.TempDir()} {
-		if root == "" {
-			continue
-		}
-		r := strings.ToLower(filepath.Clean(root)) + string(filepath.Separator)
-		if strings.HasPrefix(p, r) {
-			return true
-		}
-	}
-	return false
 }

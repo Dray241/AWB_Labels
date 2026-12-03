@@ -59,10 +59,14 @@ var (
 	folderDesktop      = guid{0xB4BFCC3A, 0xDB2C, 0x424C, [8]byte{0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41}}
 	folderPrograms     = guid{0xA77F5D77, 0x2E2B, 0x44C3, [8]byte{0xA6, 0xA2, 0xAB, 0xA6, 0x01, 0x05, 0x4A, 0x51}}
 
-	shell32            = syscall.NewLazyDLL("shell32.dll")
-	ole32              = syscall.NewLazyDLL("ole32.dll")
-	procGetKnownFolder = shell32.NewProc("SHGetKnownFolderPath")
-	procCoTaskMemFree  = ole32.NewProc("CoTaskMemFree")
+	shell32              = syscall.NewLazyDLL("shell32.dll")
+	ole32                = syscall.NewLazyDLL("ole32.dll")
+	procGetKnownFolder   = shell32.NewProc("SHGetKnownFolderPath")
+	procCoTaskMemFree    = ole32.NewProc("CoTaskMemFree")
+	procILCreateFromPath = shell32.NewProc("ILCreateFromPathW")
+	procILGetSize        = shell32.NewProc("ILGetSize")
+	procILFree           = shell32.NewProc("ILFree")
+	procRtlMoveMemory    = syscall.NewLazyDLL("kernel32.dll").NewProc("RtlMoveMemory")
 )
 
 func knownFolder(id guid) string {
@@ -77,4 +81,25 @@ func knownFolder(id guid) string {
 		ptr = unsafe.Add(ptr, 2)
 	}
 	return syscall.UTF16ToString(unsafe.Slice(p, n))
+}
+
+// itemIDList asks Windows for the shell item list that identifies path, the
+// same data Windows puts in its own shortcuts. Returns nil if it can't.
+func itemIDList(path string) []byte {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return nil
+	}
+	pidl, _, _ := procILCreateFromPath.Call(uintptr(unsafe.Pointer(p)))
+	if pidl == 0 {
+		return nil
+	}
+	defer procILFree.Call(pidl)
+	n, _, _ := procILGetSize.Call(pidl)
+	if n < 2 || n > 0xFFFF {
+		return nil
+	}
+	out := make([]byte, n)
+	procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&out[0])), pidl, n)
+	return out
 }
