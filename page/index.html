@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWB Label Maker</title>
+<script src="vendor/JsBarcode.all.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --red: #e10613;
+    --red-dark: #b8040f;
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --ink: #1a1a1a;
+    --muted: #5c5c5c;
+    --line: #e4d6d7;
+    --field: #fbf6f6;
+    --accent: var(--red);
+    --accent-hover: var(--red-dark);
+    --accent-ink: #ffffff;
+    --warn: #a3000b;
+    --warn-bg: #fdeaeb;
+    --label: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #141212;
+      --panel: #1f1b1b;
+      --ink: #f4f1f1;
+      --muted: #aaa2a2;
+      --line: #3a3131;
+      --field: #171414;
+      --accent: #ff2b37;
+      --accent-hover: #ff5560;
+      --warn: #ff8a90;
+      --warn-bg: #3a1517;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #141212;
+    --panel: #1f1b1b;
+    --ink: #f4f1f1;
+    --muted: #aaa2a2;
+    --line: #3a3131;
+    --field: #171414;
+    --accent: #ff2b37;
+    --accent-hover: #ff5560;
+    --warn: #ff8a90;
+    --warn-bg: #3a1517;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header.top { background: var(--red); }
+  header.top .in { max-width: 760px; margin: 0 auto; padding: 18px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  header.top img { display: block; height: 52px; width: auto; max-width: 70%; }
+  .theme {
+    font: 600 14px/1 inherit; font-family: inherit; padding: 9px 12px; border-radius: 999px;
+    background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.75); cursor: pointer; white-space: nowrap;
+  }
+  .theme:hover { background: rgba(255,255,255,.15); }
+  .theme:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label.f { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type=text] {
+    width: 100%; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--field); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px;
+  }
+  input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
+  .row > div { flex: 1 1 200px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  button {
+    font: 600 16px/1 inherit; font-family: inherit; padding: 13px 18px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer;
+  }
+  button:not(:disabled):not(.ghost):not(.theme):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  .status { color: var(--muted); font-size: .95rem; }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: .95rem; }
+  .warn:empty { display: none; }
+  #openLink { color: var(--accent); font-weight: 600; }
+  .previews { max-width: 320px; }
+  .lbl { background: var(--label); border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
+  .lbl svg { display: block; width: 100%; height: auto; }
+  .empty { color: var(--muted); }
+  .update { background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; }
+  .update[hidden] { display: none; }
+  .update .msg { flex: 1 1 260px; }
+  .update strong { display: block; }
+  .update .note { color: var(--muted); font-size: .95rem; white-space: pre-line; }
+  .update .err { color: var(--warn); font-size: .95rem; margin-top: 4px; }
+  .update .err:empty { display: none; }
+  footer.ver { color: var(--muted); font-size: .85rem; text-align: center; padding: 0 16px 24px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <img src="logo.png" alt="Mailboxes">
+    <button id="theme" class="theme" type="button" aria-label="Switch color mode">Dark mode</button>
+  </div>
+</header>
+<main>
+  <section id="update" class="update" hidden>
+    <div class="msg">
+      <strong id="upTitle">A new version is available</strong>
+      <span id="upNote" class="note"></span>
+      <div id="upErr" class="err"></div>
+    </div>
+    <button id="upBtn" type="button">Update now</button>
+  </section>
+
+  <h1>AWB Label Maker</h1>
+  <p class="sub">Type today's air waybill number and download a one-page PDF with 15 copies of the label.</p>
+
+  <section class="panel">
+    <label class="f" for="awbs">AWB number</label>
+    <input type="text" id="awbs" inputmode="numeric" autocomplete="off" placeholder="489-60764174">
+    <div class="row">
+      <div>
+        <label class="f" for="tag">Bottom-left text</label>
+        <input type="text" id="tag" value="MAILBOXES">
+      </div>
+    </div>
+    <div id="warn" class="warn"></div>
+    <div class="actions">
+      <button id="dl" disabled>Download PDF</button>
+      <button id="clear" class="ghost">Clear</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p id="fallback" class="status" hidden>If the download didn't start, <a id="openLink" href="#" target="_blank" rel="noopener">open the PDF here</a>.</p>
+  </section>
+
+  <section class="panel">
+    <label class="f">Preview</label>
+    <div id="previews" class="previews"><p class="empty">The label shows up here once you type a number.</p></div>
+  </section>
+</main>
+<footer class="ver" id="ver"></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Light / dark mode toggle, remembered on this computer
+const sysDark = window.matchMedia("(prefers-color-scheme: dark)");
+function savedTheme() { try { return localStorage.getItem("awb-theme"); } catch (e) { return null; } }
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : sysDark.matches;
+}
+function syncThemeButton() { $("theme").textContent = isDark() ? "Light mode" : "Dark mode"; }
+(function () { const t = savedTheme(); if (t) document.documentElement.dataset.theme = t; })();
+$("theme").addEventListener("click", () => {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("awb-theme", next); } catch (e) {}
+  syncThemeButton();
+});
+sysDark.addEventListener("change", syncThemeButton);
+syncThemeButton();
+
+// Turn any line into "XXX-XXXXXXXX" if it has 11 digits
+function parse(text) {
+  const out = [], bad = [];
+  text.split(/[\n,;]+/).forEach(raw => {
+    const line = raw.trim();
+    if (!line) return;
+    const d = line.replace(/\D/g, "");
+    if (d.length === 11) out.push(d.slice(0,3) + "-" + d.slice(3));
+    else bad.push(line);
+  });
+  return { out, bad };
+}
+
+// AWB check digit: first 7 digits of serial mod 7 = last digit
+function checkOk(awb) {
+  const s = awb.split("-")[1];
+  return parseInt(s.slice(0,7), 10) % 7 === parseInt(s[7], 10);
+}
+
+function encode(text) {
+  const obj = {};
+  JsBarcode(obj, text, { format: "CODE128" });
+  return obj.encodings.map(e => e.data).join("");
+}
+
+// Label geometry in inches (shared by preview and PDF)
+const W = 2.5, H = 1.4, INSET = 0.06;
+const BAR_X = 0.25, BAR_W = W - 0.5, BAR_Y = 0.15, BAR_H = 0.75;
+const NUM_Y = 1.07, TAG_Y = 1.28;
+const MAX = 15;
+
+function frameSegments() {
+  const l = INSET, r = W - INSET, t = INSET, b = H - INSET;
+  return [
+    [l, t, r, t], [l, b, r, b],
+    [l, t, l, 0.28], [l, 0.44, l, b],      // left side, small gap near top
+    [r, t, r, 0.56], [r, 0.72, r, b]       // right side, small gap mid
+  ];
+}
+
+function previewSVG(awb, tag) {
+  const bits = encode(awb), mw = BAR_W / bits.length, k = 100;
+  let s = `<svg viewBox="0 0 ${W*k} ${H*k}" xmlns="http://www.w3.org/2000/svg">`;
+  frameSegments().forEach(([x1,y1,x2,y2]) =>
+    s += `<line x1="${x1*k}" y1="${y1*k}" x2="${x2*k}" y2="${y2*k}" stroke="#000" stroke-width="1.2"/>`);
+  let i = 0;
+  while (i < bits.length) {
+    if (bits[i] === "1") { let j = i; while (bits[j] === "1") j++;
+      s += `<rect x="${(BAR_X + i*mw)*k}" y="${BAR_Y*k}" width="${(j-i)*mw*k}" height="${BAR_H*k}" fill="#000"/>`; i = j; }
+    else i++;
+  }
+  s += `<text x="${W/2*k}" y="${NUM_Y*k}" font-family="Helvetica,Arial" font-size="15.3" text-anchor="middle" fill="#000">${awb}</text>`;
+  s += `<text x="${0.16*k}" y="${TAG_Y*k}" font-family="Helvetica,Arial" font-weight="bold" font-style="italic" font-size="13.9" fill="#000">${tag.replace(/</g,"&lt;")}</text>`;
+  return s + `</svg>`;
+}
+
+function buildPDF(list, tag) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "in", format: "letter" });
+  const cols = 3, rows = 5, gapX = 0.15, gapY = 0.25;
+  const x0 = (8.5 - (cols*W + gapX)) / 2, y0 = (11 - (rows*H + (rows-1)*gapY)) / 2;
+  list.forEach((awb, n) => {
+    const slot = n % (cols*rows);
+    if (n > 0 && slot === 0) doc.addPage();
+    const ox = x0 + (slot % cols) * (W + gapX);
+    const oy = y0 + Math.floor(slot / cols) * (H + gapY);
+
+    doc.setDrawColor(0); doc.setLineWidth(0.012);
+    frameSegments().forEach(([a,b,c,d]) => doc.line(ox+a, oy+b, ox+c, oy+d));
+
+    const bits = encode(awb), mw = BAR_W / bits.length;
+    doc.setFillColor(0);
+    let i = 0;
+    while (i < bits.length) {
+      if (bits[i] === "1") { let j = i; while (bits[j] === "1") j++;
+        doc.rect(ox + BAR_X + i*mw, oy + BAR_Y, (j-i)*mw, BAR_H, "F"); i = j; }
+      else i++;
+    }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+    doc.text(awb, ox + W/2, oy + NUM_Y, { align: "center" });
+    doc.setFont("helvetica", "bolditalic"); doc.setFontSize(10);
+    doc.text(tag, ox + 0.16, oy + TAG_Y);
+  });
+  return doc;
+}
+
+let current = [];
+function refresh() {
+  const raw = $("awbs").value.trim();
+  const d = raw.replace(/\D/g, "");
+  const tag = $("tag").value.trim();
+  current = [];
+  let warn = "";
+  if (d.length === 11) {
+    const awb = d.slice(0,3) + "-" + d.slice(3);
+    current = Array(MAX).fill(awb);
+    if (!checkOk(awb)) warn = "The check digit doesn't match, so there may be a typo in this number. You can still download it.";
+  } else if (raw) {
+    warn = `An AWB number has 11 digits; this one has ${d.length}.`;
+  }
+  $("warn").textContent = warn;
+  $("dl").disabled = !current.length;
+  $("status").textContent = current.length ? "15 labels, 1 page" : "";
+  $("previews").innerHTML = current.length
+    ? `<div class="lbl">${previewSVG(current[0], tag)}</div>`
+    : `<p class="empty">The label shows up here once you type a number.</p>`;
+}
+
+$("awbs").addEventListener("input", refresh);
+$("tag").addEventListener("input", refresh);
+$("clear").addEventListener("click", () => { $("awbs").value = ""; refresh(); $("awbs").focus(); });
+$("dl").addEventListener("click", () => {
+  const doc = buildPDF(current, $("tag").value.trim());
+  const d = new Date();
+  const name = `AWB-${current[0]}-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.pdf`;
+  const url = URL.createObjectURL(doc.output("blob"));
+  $("openLink").href = url; $("openLink").download = name;
+  $("fallback").hidden = false;
+  try { doc.save(name); } catch (e) {}
+});
+refresh();
+
+// In-app updates. Only works when opened from AWB Label Maker.exe;
+// anywhere else these requests fail quietly and nothing shows.
+async function getJSON(url, opts) {
+  const r = await fetch(url, Object.assign({ cache: "no-store" }, opts));
+  return r.json();
+}
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function checkForUpdate() {
+  let info;
+  try { info = await getJSON("/api/check"); } catch (e) { return; }
+  if (info.current) $("ver").textContent = "Version " + info.current;
+  if (!info.update) return;
+  $("upTitle").textContent = `Version ${info.latest} is available`;
+  $("upNote").textContent = `You have version ${info.current}.` + (info.notes ? "\n" + info.notes.trim().split("\n").slice(0, 4).join("\n") : "");
+  $("update").hidden = false;
+
+  $("upBtn").onclick = async () => {
+    $("upBtn").disabled = true;
+    $("upBtn").textContent = "Updating…";
+    $("upErr").textContent = "";
+    let res;
+    try {
+      res = await getJSON("/api/update", { method: "POST", headers: { "X-AWB-Update": "1" } });
+    } catch (e) {
+      res = { error: "Lost contact with the app. Close this tab and open AWB Label Maker again." };
+    }
+    if (!res.ok) {
+      $("upErr").textContent = res.error || "The update didn't work. Try again.";
+      $("upBtn").disabled = false;
+      $("upBtn").textContent = "Try again";
+      return;
+    }
+    $("upBtn").textContent = "Restarting…";
+    for (let i = 0; i < 60; i++) {
+      await wait(500);
+      try {
+        const v = await getJSON("/api/version");
+        if (v.version === res.version) { location.reload(); return; }
+      } catch (e) {}
+    }
+    $("upErr").textContent = "The update was installed. Close this tab and open AWB Label Maker again.";
+    $("upBtn").hidden = true;
+  };
+}
+if (location.protocol.startsWith("http")) {
+  checkForUpdate();
+  // Lets the app know this tab is still open.
+  setInterval(() => { fetch("/api/version", { cache: "no-store" }).catch(() => {}); }, 60000);
+}
+</script>
+</body>
+</html>
